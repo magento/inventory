@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace Magento\InventorySales\Plugin\StockState;
 
-use Magento\Framework\App\ObjectManager;
 use Magento\CatalogInventory\Api\StockStateInterface;
 use Magento\Framework\DataObject;
 use Magento\Framework\Exception\LocalizedException;
@@ -50,29 +49,24 @@ class CheckQuoteItemQtyPlugin
     private $isSourceItemManagementAllowedForProductType;
 
     /**
-     * @param GetBackorder|null $getBackorder
-     * @param ObjectFactory|null $objectFactory
-     * @param GetSkusByProductIdsInterface|null $getSkusByProductIds
-     * @param GetProductTypesBySkusInterface|null $getProductTypesBySkus
-     * @param IsSourceItemManagementAllowedForProductTypeInterface|null $isSourceItemManagementAllowedForProductType
+     * @param GetBackorder $getBackorder
+     * @param ObjectFactory $objectFactory
+     * @param GetSkusByProductIdsInterface $getSkusByProductIds
+     * @param GetProductTypesBySkusInterface $getProductTypesBySkus
+     * @param IsSourceItemManagementAllowedForProductTypeInterface $isSourceItemManagementAllowedForProductType
      */
     public function __construct(
-        ?GetBackorder $getBackorder = null,
-        ?ObjectFactory $objectFactory = null,
-        ?GetSkusByProductIdsInterface $getSkusByProductIds = null,
-        ?GetProductTypesBySkusInterface $getProductTypesBySkus = null,
-        ?IsSourceItemManagementAllowedForProductTypeInterface $isSourceItemManagementAllowedForProductType = null
+        GetBackorder $getBackorder,
+        ObjectFactory $objectFactory,
+        GetSkusByProductIdsInterface $getSkusByProductIds,
+        GetProductTypesBySkusInterface $getProductTypesBySkus,
+        IsSourceItemManagementAllowedForProductTypeInterface $isSourceItemManagementAllowedForProductType
     ) {
-        $this->getBackorder = $getBackorder
-            ?? ObjectManager::getInstance()->get(GetBackorder::class);
-        $this->objectFactory = $objectFactory
-            ?? ObjectManager::getInstance()->get(ObjectFactory::class);
-        $this->getSkusByProductIds = $getSkusByProductIds
-            ?? ObjectManager::getInstance()->get(GetSkusByProductIdsInterface::class);
-        $this->getProductTypesBySkus = $getProductTypesBySkus
-            ?? ObjectManager::getInstance()->get(GetProductTypesBySkusInterface::class);
-        $this->isSourceItemManagementAllowedForProductType = $isSourceItemManagementAllowedForProductType
-            ?? ObjectManager::getInstance()->get(IsSourceItemManagementAllowedForProductTypeInterface::class);
+        $this->getBackorder = $getBackorder;
+        $this->objectFactory = $objectFactory;
+        $this->getSkusByProductIds = $getSkusByProductIds;
+        $this->getProductTypesBySkus = $getProductTypesBySkus;
+        $this->isSourceItemManagementAllowedForProductType = $isSourceItemManagementAllowedForProductType;
     }
 
     /**
