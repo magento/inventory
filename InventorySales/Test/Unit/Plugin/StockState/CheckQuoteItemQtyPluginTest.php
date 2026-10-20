@@ -12,11 +12,11 @@ use Magento\Framework\DataObject;
 use Magento\Framework\DataObject\Factory as ObjectFactory;
 use Magento\InventoryCatalogApi\Model\GetProductTypesBySkusInterface;
 use Magento\InventoryCatalogApi\Model\GetSkusByProductIdsInterface;
-use Magento\InventoryConfigurationApi\Model\IsSourceItemManagementAllowedForProductTypeInterface;
 use Magento\InventorySales\Model\GetBackorder;
 use Magento\InventorySales\Plugin\StockState\CheckQuoteItemQtyPlugin;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class CheckQuoteItemQtyPluginTest extends TestCase
 {
@@ -41,11 +41,6 @@ class CheckQuoteItemQtyPluginTest extends TestCase
     private $getProductTypesBySkus;
 
     /**
-     * @var IsSourceItemManagementAllowedForProductTypeInterface|MockObject
-     */
-    private $isSourceItemManagementAllowed;
-
-    /**
      * @var CheckQuoteItemQtyPlugin
      */
     private $plugin;
@@ -56,28 +51,20 @@ class CheckQuoteItemQtyPluginTest extends TestCase
         $this->objectFactory = $this->createMock(ObjectFactory::class);
         $this->getSkusByProductIds = $this->createMock(GetSkusByProductIdsInterface::class);
         $this->getProductTypesBySkus = $this->createMock(GetProductTypesBySkusInterface::class);
-        $this->isSourceItemManagementAllowed = $this->createMock(
-            IsSourceItemManagementAllowedForProductTypeInterface::class
-        );
         $this->plugin = new CheckQuoteItemQtyPlugin(
             $this->getBackorder,
             $this->objectFactory,
             $this->getSkusByProductIds,
-            $this->getProductTypesBySkus,
-            $this->isSourceItemManagementAllowed
+            $this->getProductTypesBySkus
         );
     }
 
-    public function testCompositeProductTypeReturnsNoError(): void
+    public function testBundleProductTypeReturnsNoError(): void
     {
         $this->getSkusByProductIds->method('execute')->with([10])->willReturn([10 => 'bundle-2']);
         $this->getProductTypesBySkus->method('execute')
             ->with(['bundle-2'])
             ->willReturn(['bundle-2' => 'bundle']);
-        $this->isSourceItemManagementAllowed
-            ->method('execute')
-            ->with('bundle')
-            ->willReturn(false);
         $this->objectFactory->expects($this->once())->method('create')->willReturn(new DataObject());
         $this->getBackorder->expects($this->never())->method('execute');
         $result = $this->plugin->aroundCheckQuoteItemQty(
@@ -93,17 +80,14 @@ class CheckQuoteItemQtyPluginTest extends TestCase
         $this->assertFalse($result->getHasError());
     }
 
-    public function testSourceItemManagedProductDelegatesToGetBackorder(): void
+    #[DataProvider('nonBundleProductTypes')]
+    public function testNonBundleProductDelegatesToGetBackorder(string $productType): void
     {
         $expected = new DataObject(['has_error' => false]);
         $this->getSkusByProductIds->method('execute')->with([5])->willReturn([5 => 'simple-1']);
         $this->getProductTypesBySkus->method('execute')
             ->with(['simple-1'])
-            ->willReturn(['simple-1' => 'simple']);
-        $this->isSourceItemManagementAllowed
-            ->method('execute')
-            ->with('simple')
-            ->willReturn(true);
+            ->willReturn(['simple-1' => $productType]);
         $this->objectFactory->expects($this->never())->method('create');
         $this->getBackorder->expects($this->once())
             ->method('execute')
@@ -121,5 +105,17 @@ class CheckQuoteItemQtyPluginTest extends TestCase
         );
 
         $this->assertSame($expected, $result);
+    }
+
+    public static function nonBundleProductTypes(): array
+    {
+        return [
+            'simple' => ['simple'],
+            'virtual' => ['virtual'],
+            'downloadable' => ['downloadable'],
+            'grouped' => ['grouped'],
+            'configurable' => ['configurable'],
+            'custom' => ['custom'],
+        ];
     }
 }

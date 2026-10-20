@@ -97,6 +97,30 @@ class AddSalesQuoteItemOnDefaultStockTest extends TestCase
     }
 
     /**
+     * @magentoDataFixture Magento_InventoryBundleProduct::Test/_files/default_stock_bundle_products.php
+     * @magentoDataFixture Magento_InventoryIndexer::Test/_files/reindex_inventory.php
+     */
+    public function testUnavailableSelectionDoesNotProduceSourceItemsError(): void
+    {
+        $product = $this->getProductBySku('bundle-product-in-stock');
+        $quote = $this->getQuote();
+        $item = $quote->addProduct($product, $this->getBuyRequest($product, 1));
+        self::assertInstanceOf(\Magento\Quote\Model\Quote\Item::class, $item);
+        self::assertNotEmpty($item->getQtyOptions());
+        $child = $this->getProductBySku('simple');
+        $child->setWebsiteIds([]);
+        $this->productRepository->save($child);
+        $item->setQtyOptions([]);
+        $item->checkData();
+        self::assertTrue($item->getHasError());
+        self::assertSame(
+            'The required options you selected are not available.',
+            $item->getMessage()
+        );
+        self::assertTrue($quote->getHasError());
+    }
+
+    /**
      * @param string $sku
      *
      * @return ProductInterface

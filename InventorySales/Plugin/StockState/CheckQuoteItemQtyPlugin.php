@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\InventorySales\Plugin\StockState;
 
+use Magento\Catalog\Model\Product\Type;
 use Magento\CatalogInventory\Api\StockStateInterface;
 use Magento\Framework\DataObject;
 use Magento\Framework\Exception\LocalizedException;
@@ -14,7 +15,6 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\InventorySales\Model\GetBackorder;
 use Magento\InventoryCatalogApi\Model\GetProductTypesBySkusInterface;
 use Magento\InventoryCatalogApi\Model\GetSkusByProductIdsInterface;
-use Magento\InventoryConfigurationApi\Model\IsSourceItemManagementAllowedForProductTypeInterface;
 use Magento\Framework\DataObject\Factory as ObjectFactory;
 
 /**
@@ -44,29 +44,21 @@ class CheckQuoteItemQtyPlugin
     private $getProductTypesBySkus;
 
     /**
-     * @var IsSourceItemManagementAllowedForProductTypeInterface
-     */
-    private $isSourceItemManagementAllowedForProductType;
-
-    /**
      * @param GetBackorder $getBackorder
      * @param ObjectFactory $objectFactory
      * @param GetSkusByProductIdsInterface $getSkusByProductIds
      * @param GetProductTypesBySkusInterface $getProductTypesBySkus
-     * @param IsSourceItemManagementAllowedForProductTypeInterface $isSourceItemManagementAllowedForProductType
      */
     public function __construct(
         GetBackorder $getBackorder,
         ObjectFactory $objectFactory,
         GetSkusByProductIdsInterface $getSkusByProductIds,
-        GetProductTypesBySkusInterface $getProductTypesBySkus,
-        IsSourceItemManagementAllowedForProductTypeInterface $isSourceItemManagementAllowedForProductType
+        GetProductTypesBySkusInterface $getProductTypesBySkus
     ) {
         $this->getBackorder = $getBackorder;
         $this->objectFactory = $objectFactory;
         $this->getSkusByProductIds = $getSkusByProductIds;
         $this->getProductTypesBySkus = $getProductTypesBySkus;
-        $this->isSourceItemManagementAllowedForProductType = $isSourceItemManagementAllowedForProductType;
     }
 
     /**
@@ -96,7 +88,7 @@ class CheckQuoteItemQtyPlugin
     ) {
         $productSku = $this->getSkusByProductIds->execute([$productId])[$productId];
         $productType = $this->getProductTypesBySkus->execute([$productSku])[$productSku];
-        if (!$this->isSourceItemManagementAllowedForProductType->execute($productType)) {
+        if ($productType === Type::TYPE_BUNDLE) {
             $result = $this->objectFactory->create();
             $result->setHasError(false);
             return $result;
