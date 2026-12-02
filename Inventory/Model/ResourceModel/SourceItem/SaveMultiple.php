@@ -172,6 +172,7 @@ class SaveMultiple
         ]);
         $valuesSql = $this->buildValuesSqlPart($sourceItems);
         $onDuplicateSql = $this->buildOnDuplicateSqlPart([
+            SourceItemInterface::SOURCE_CODE,
             SourceItemInterface::QUANTITY,
             SourceItemInterface::STATUS,
         ]);
