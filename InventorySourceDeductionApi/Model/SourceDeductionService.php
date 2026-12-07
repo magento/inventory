@@ -103,7 +103,12 @@ class SourceDeductionService implements SourceDeductionServiceInterface
                 $sourceItem->setStatus($stockStatus);
                 $sourceItemDecrementData[] = [
                     'source_item' => $sourceItem,
-                    'qty_to_decrement' => $qty
+                    'qty_to_decrement' => $qty,
+                    'stock_status_configuration' => [
+                        'min_qty' => $stockItemConfiguration->getMinQty(),
+                        'backorders' => (bool)$stockItemConfiguration->getBackorders(),
+                        'can_back_in_stock' => $this->inventoryConfiguration->isCanBackInStock(),
+                    ],
                 ];
             } else {
                 throw new LocalizedException(

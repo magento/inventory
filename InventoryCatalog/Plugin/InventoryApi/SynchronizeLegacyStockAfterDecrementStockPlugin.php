@@ -108,8 +108,8 @@ class SynchronizeLegacyStockAfterDecrementStockPlugin
     {
         $productIds = [];
         $this->decrementQuantityForLegacyCatalogInventory->execute($sourceItemDecrementData);
-        $sourceItems = array_column($sourceItemDecrementData, 'source_item');
-        foreach ($sourceItems as $sourceItem) {
+        foreach ($sourceItemDecrementData as $decrementItem) {
+            $sourceItem = $decrementItem['source_item'];
             if ($sourceItem->getSourceCode() !== $this->defaultSourceProvider->getCode()) {
                 continue;
             }
@@ -121,10 +121,16 @@ class SynchronizeLegacyStockAfterDecrementStockPlugin
             if (null === $legacyStockItem) {
                 continue;
             }
-            $isInStock = (int)$sourceItem->getStatus();
+            $usePersistedState = array_key_exists('stock_status_configuration', $decrementItem);
+            $isInStock = $usePersistedState
+                ? (int)$legacyStockItem->getIsInStock()
+                : (int)$sourceItem->getStatus();
+            $qty = $usePersistedState
+                ? (float)$legacyStockItem->getQty()
+                : (float)$sourceItem->getQuantity();
             if ($legacyStockItem->getManageStock()) {
                 $legacyStockItem->setIsInStock($isInStock);
-                $legacyStockItem->setQty((float)$sourceItem->getQuantity());
+                $legacyStockItem->setQty($qty);
 
                 if (false === $this->stockStateProvider->verifyStock($legacyStockItem)) {
                     $isInStock = 0;
@@ -132,7 +138,7 @@ class SynchronizeLegacyStockAfterDecrementStockPlugin
             }
             $this->setDataToLegacyStockStatus->execute(
                 (string)$sourceItem->getSku(),
-                (float)$sourceItem->getQuantity(),
+                $qty,
                 $isInStock
             );
         }
