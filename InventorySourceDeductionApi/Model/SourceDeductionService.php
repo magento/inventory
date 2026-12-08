@@ -7,9 +7,11 @@ declare(strict_types=1);
 
 namespace Magento\InventorySourceDeductionApi\Model;
 
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Inventory\Model\SourceItem\Command\DecrementSourceItemQty;
 use Magento\InventoryApi\Api\Data\SourceItemInterface;
+use Magento\InventoryCatalogApi\Api\DefaultSourceProviderInterface;
 use Magento\InventoryConfigurationApi\Api\Data\StockItemConfigurationInterface;
 use Magento\InventoryConfigurationApi\Api\GetStockItemConfigurationInterface;
 use Magento\InventoryConfigurationApi\Model\InventoryConfigurationInterface;
@@ -51,24 +53,33 @@ class SourceDeductionService implements SourceDeductionServiceInterface
     private $inventoryConfiguration;
 
     /**
+     * @var DefaultSourceProviderInterface
+     */
+    private DefaultSourceProviderInterface $defaultSourceProvider;
+
+    /**
      * @param GetSourceItemBySourceCodeAndSku $getSourceItemBySourceCodeAndSku
      * @param GetStockItemConfigurationInterface $getStockItemConfiguration
      * @param GetStockBySalesChannelInterface $getStockBySalesChannel
      * @param DecrementSourceItemQty $decrementSourceItem
      * @param InventoryConfigurationInterface $inventoryConfiguration
+     * @param DefaultSourceProviderInterface|null $defaultSourceProvider
      */
     public function __construct(
         GetSourceItemBySourceCodeAndSku $getSourceItemBySourceCodeAndSku,
         GetStockItemConfigurationInterface $getStockItemConfiguration,
         GetStockBySalesChannelInterface $getStockBySalesChannel,
         DecrementSourceItemQty $decrementSourceItem,
-        InventoryConfigurationInterface $inventoryConfiguration
+        InventoryConfigurationInterface $inventoryConfiguration,
+        ?DefaultSourceProviderInterface $defaultSourceProvider = null
     ) {
         $this->getSourceItemBySourceCodeAndSku = $getSourceItemBySourceCodeAndSku;
         $this->getStockItemConfiguration = $getStockItemConfiguration;
         $this->getStockBySalesChannel = $getStockBySalesChannel;
         $this->decrementSourceItem = $decrementSourceItem;
         $this->inventoryConfiguration = $inventoryConfiguration;
+        $this->defaultSourceProvider = $defaultSourceProvider
+            ?? ObjectManager::getInstance()->get(DefaultSourceProviderInterface::class);
     }
 
     /**
@@ -77,6 +88,7 @@ class SourceDeductionService implements SourceDeductionServiceInterface
     public function execute(SourceDeductionRequestInterface $sourceDeductionRequest): void
     {
         $sourceCode = $sourceDeductionRequest->getSourceCode();
+        $isDefaultSource = $sourceCode === $this->defaultSourceProvider->getCode();
         $salesChannel = $sourceDeductionRequest->getSalesChannel();
         $stockId = $this->getStockBySalesChannel->execute($salesChannel)->getStockId();
         $sourceItemDecrementData = [];
@@ -93,19 +105,25 @@ class SourceDeductionService implements SourceDeductionServiceInterface
                 continue;
             }
 
+            $minQty = $stockItemConfiguration->getMinQty();
+            if (!$isDefaultSource) {
+                $minQty = min(self::ZERO_STOCK_QUANTITY, $minQty);
+            }
+
             $sourceItem = $this->getSourceItemBySourceCodeAndSku->execute($sourceCode, $itemSku);
             if (($sourceItem->getQuantity() - $qty) >= 0) {
                 $sourceItem->setQuantity($sourceItem->getQuantity() - $qty);
                 $stockStatus = $this->getSourceStockStatus(
                     $stockItemConfiguration,
-                    $sourceItem
+                    $sourceItem,
+                    $minQty
                 );
                 $sourceItem->setStatus($stockStatus);
                 $sourceItemDecrementData[] = [
                     'source_item' => $sourceItem,
                     'qty_to_decrement' => $qty,
                     'stock_status_configuration' => [
-                        'min_qty' => $stockItemConfiguration->getMinQty(),
+                        'min_qty' => $minQty,
                         'backorders' => (bool)$stockItemConfiguration->getBackorders(),
                         'can_back_in_stock' => $this->inventoryConfiguration->isCanBackInStock(),
                     ],
@@ -127,21 +145,23 @@ class SourceDeductionService implements SourceDeductionServiceInterface
      *
      * @param StockItemConfigurationInterface $stockItemConfiguration
      * @param SourceItemInterface $sourceItem
+     * @param float $minQty
      * @return int
      */
     private function getSourceStockStatus(
         StockItemConfigurationInterface $stockItemConfiguration,
-        SourceItemInterface $sourceItem
+        SourceItemInterface $sourceItem,
+        float $minQty
     ): int {
         $sourceItemQty = $sourceItem->getQuantity() ?: self::ZERO_STOCK_QUANTITY;
         $currentStatus = (int)$stockItemConfiguration->getExtensionAttributes()->getIsInStock();
         $calculatedStatus =  SourceItemInterface::STATUS_IN_STOCK;
 
-        if ($sourceItemQty === $stockItemConfiguration->getMinQty() && !$stockItemConfiguration->getBackorders()) {
+        if ($sourceItemQty === $minQty && !$stockItemConfiguration->getBackorders()) {
             $calculatedStatus = SourceItemInterface::STATUS_OUT_OF_STOCK;
         }
 
-        if ($this->inventoryConfiguration->isCanBackInStock() && $sourceItemQty > $stockItemConfiguration->getMinQty()
+        if ($this->inventoryConfiguration->isCanBackInStock() && $sourceItemQty > $minQty
             && $currentStatus === SourceItemInterface::STATUS_OUT_OF_STOCK
         ) {
             return SourceItemInterface::STATUS_IN_STOCK;

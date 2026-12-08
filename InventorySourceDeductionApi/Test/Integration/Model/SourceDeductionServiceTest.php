@@ -12,6 +12,7 @@ use Magento\InventoryApi\Test\Fixture\Source as SourceFixture;
 use Magento\InventoryApi\Test\Fixture\SourceItems as SourceItemsFixture;
 use Magento\InventoryApi\Test\Fixture\Stock as StockFixture;
 use Magento\InventoryApi\Test\Fixture\StockSourceLinks as StockSourceLinksFixture;
+use Magento\InventorySalesApi\Api\GetProductSalableQtyInterface;
 use Magento\InventorySalesApi\Test\Fixture\StockSalesChannels as StockSalesChannelsFixture;
 use Magento\InventorySourceDeductionApi\Test\Fixture\SourceDeduction as SourceDeductionFixture;
 use Magento\TestFramework\Fixture\AppIsolation;
@@ -19,8 +20,12 @@ use Magento\TestFramework\Fixture\Config;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Fixture\DbIsolation;
+use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
+ */
 class SourceDeductionServiceTest extends TestCase
 {
     private const STOCK_ITEM_DATA = [
@@ -64,6 +69,46 @@ class SourceDeductionServiceTest extends TestCase
         $state = $this->getState('deduction');
         self::assertSame(['quantity' => 0.0, 'status' => 0], $state['source']);
         self::assertSame(['quantity' => 0.0, 'is_salable' => false], $state['index']);
+    }
+
+    #[DbIsolation(false)]
+    #[AppIsolation(true)]
+    #[Config('cataloginventory/indexer/strategy', 'sync')]
+    #[Config('cataloginventory/options/can_back_in_stock', 1, 'store', 'default')]
+    #[DataFixture(ProductFixture::class, [
+        'extension_attributes' => ['stock_item' => [...self::STOCK_ITEM_DATA, 'min_qty' => 5.0]],
+    ], as: 'product')]
+    #[DataFixture(SourceFixture::class, as: 'source')]
+    #[DataFixture(SourceFixture::class, as: 'second_source')]
+    #[DataFixture(StockFixture::class, as: 'stock')]
+    #[DataFixture(StockSourceLinksFixture::class, [
+        ['stock_id' => '$stock.stock_id$', 'source_code' => '$source.source_code$'],
+        ['stock_id' => '$stock.stock_id$', 'source_code' => '$second_source.source_code$'],
+    ])]
+    #[DataFixture(StockSalesChannelsFixture::class, [
+        'stock_id' => '$stock.stock_id$',
+        'sales_channels' => ['base'],
+    ])]
+    #[DataFixture(SourceItemsFixture::class, [
+        ['sku' => '$product.sku$', 'source_code' => '$source.source_code$', 'quantity' => 6.0],
+        ['sku' => '$product.sku$', 'source_code' => '$second_source.source_code$', 'quantity' => 10.0],
+    ])]
+    #[DataFixture(SourceDeductionFixture::class, [
+        'source_code' => '$source.source_code$',
+        'items' => [['sku' => '$product.sku$', 'qty' => 1.0]],
+    ], as: 'deduction')]
+    public function testPositiveThresholdDoesNotExcludeRemainingSourceQuantity(): void
+    {
+        $state = $this->getState('deduction');
+        self::assertSame(['quantity' => 5.0, 'status' => 1], $state['source']);
+        self::assertSame(['quantity' => 15.0, 'is_salable' => true], $state['index']);
+
+        $fixtures = DataFixtureStorageManager::getStorage();
+        $salableQty = Bootstrap::getObjectManager()->get(GetProductSalableQtyInterface::class)->execute(
+            $fixtures->get('product')->getSku(),
+            (int)$fixtures->get('stock')->getStockId()
+        );
+        self::assertSame(10.0, $salableQty);
     }
 
     #[DbIsolation(false)]

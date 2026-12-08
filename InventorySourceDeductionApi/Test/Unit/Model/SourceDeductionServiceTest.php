@@ -11,6 +11,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Inventory\Model\SourceItem\Command\DecrementSourceItemQty;
 use Magento\InventoryApi\Api\Data\SourceItemInterface;
+use Magento\InventoryCatalogApi\Api\DefaultSourceProviderInterface;
 use Magento\InventoryConfigurationApi\Api\Data\StockItemConfigurationExtensionInterface;
 use Magento\InventoryConfigurationApi\Api\Data\StockItemConfigurationInterface;
 use Magento\InventoryConfigurationApi\Api\GetStockItemConfigurationInterface;
@@ -69,6 +70,8 @@ class SourceDeductionServiceTest extends TestCase
         $this->getStockBySalesChannelMock = $this->createStub(GetStockBySalesChannelInterface::class);
         $this->decrementSourceItemMock = $this->createMock(DecrementSourceItemQty::class);
         $this->inventoryConfigurationMock = $this->createStub(InventoryConfigurationInterface::class);
+        $defaultSourceProvider = $this->createStub(DefaultSourceProviderInterface::class);
+        $defaultSourceProvider->method('getCode')->willReturn('default');
 
         $this->model = new SourceDeductionService(
             $this->getSourceItemBySourceCodeAndSkuMock,
@@ -76,6 +79,7 @@ class SourceDeductionServiceTest extends TestCase
             $this->getStockBySalesChannelMock,
             $this->decrementSourceItemMock,
             $this->inventoryConfigurationMock,
+            $defaultSourceProvider,
         );
     }
 
@@ -149,7 +153,7 @@ class SourceDeductionServiceTest extends TestCase
                 );
             $sourceItems[$itemData['sku']] = $sourceItem;
             $expectedConfigurations[$itemData['sku']] = [
-                'min_qty' => $itemConfigurationData['getMinQty'],
+                'min_qty' => $itemData['expectedMinQty'] ?? $itemConfigurationData['getMinQty'],
                 'backorders' => (bool)$itemConfigurationData['getBackorders'],
                 'can_back_in_stock' => $isCanBackInStock,
             ];
@@ -222,7 +226,8 @@ class SourceDeductionServiceTest extends TestCase
                         'sku' => 'SKU-2',
                         'qty' => -2.00,
                         'finalQty' => 2.00,
-                        'finalStockStatus' => 0,
+                        'finalStockStatus' => 1,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
@@ -237,7 +242,8 @@ class SourceDeductionServiceTest extends TestCase
                         'sku' => 'SKU-3',
                         'qty' => -2.00,
                         'finalQty' => 2.00,
-                        'finalStockStatus' => 0,
+                        'finalStockStatus' => 1,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
@@ -253,6 +259,7 @@ class SourceDeductionServiceTest extends TestCase
                         'qty' => -2.00,
                         'finalQty' => 3.00,
                         'finalStockStatus' => 1,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
@@ -303,6 +310,7 @@ class SourceDeductionServiceTest extends TestCase
                         'qty' => -2.00,
                         'finalQty' => 3.00,
                         'finalStockStatus' => 0,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
@@ -318,6 +326,7 @@ class SourceDeductionServiceTest extends TestCase
                         'qty' => 2.00,
                         'finalQty' => 2.00,
                         'finalStockStatus' => 0,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
