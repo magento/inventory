@@ -24,6 +24,7 @@ use Magento\InventoryCatalogApi\Api\DefaultSourceProviderInterface;
 use Magento\InventoryCatalogApi\Model\GetProductIdsBySkusInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -32,7 +33,7 @@ use PHPUnit\Framework\TestCase;
 class SynchronizeLegacyStockAfterDecrementStockPluginTest extends TestCase
 {
     /**
-     * @var DecrementSourceItemQty|MockObject
+     * @var DecrementSourceItemQty&Stub
      */
     private $subjectMock;
 
@@ -47,7 +48,7 @@ class SynchronizeLegacyStockAfterDecrementStockPluginTest extends TestCase
     private $plugin;
 
     /**
-     * @var DecrementQtyForLegacyStock|MockObject
+     * @var DecrementQtyForLegacyStock&Stub
      */
     private $decrementQuantityForLegacyCatalogInventoryMock;
 
@@ -67,12 +68,12 @@ class SynchronizeLegacyStockAfterDecrementStockPluginTest extends TestCase
     private $setDataToLegacyStockStatusMock;
 
     /**
-     * @var StockItemCriteriaInterfaceFactory|MockObject
+     * @var StockItemCriteriaInterfaceFactory&Stub
      */
     private $legacyStockItemCriteriaFactoryMock;
 
     /**
-     * @var StockItemRepositoryInterface|MockObject
+     * @var StockItemRepositoryInterface&Stub
      */
     private $legacyStockItemRepositoryMock;
 
@@ -88,14 +89,14 @@ class SynchronizeLegacyStockAfterDecrementStockPluginTest extends TestCase
 
     public function setUp(): void
     {
-        $this->subjectMock = $this->createMock(DecrementSourceItemQty::class);
+        $this->subjectMock = $this->createStub(DecrementSourceItemQty::class);
         $this->sourceItemMock = $this->createMock(SourceItemInterface::class);
-        $this->decrementQuantityForLegacyCatalogInventoryMock = $this->createMock(DecrementQtyForLegacyStock::class);
+        $this->decrementQuantityForLegacyCatalogInventoryMock = $this->createStub(DecrementQtyForLegacyStock::class);
         $this->getProductIdsBySkusMock = $this->createMock(GetProductIdsBySkusInterface::class);
         $this->indexerProcessorMock = $this->createMock(Processor::class);
         $this->setDataToLegacyStockStatusMock = $this->createMock(SetDataToLegacyStockStatus::class);
-        $this->legacyStockItemCriteriaFactoryMock = $this->createMock(StockItemCriteriaInterfaceFactory::class);
-        $this->legacyStockItemRepositoryMock = $this->createMock(StockItemRepositoryInterface::class);
+        $this->legacyStockItemCriteriaFactoryMock = $this->createStub(StockItemCriteriaInterfaceFactory::class);
+        $this->legacyStockItemRepositoryMock = $this->createStub(StockItemRepositoryInterface::class);
         $this->stockStateProviderMock = $this->createMock(StockStateProviderInterface::class);
         $this->defaultSourceProviderMock = $this->createMock(DefaultSourceProviderInterface::class);
 
@@ -122,79 +123,43 @@ class SynchronizeLegacyStockAfterDecrementStockPluginTest extends TestCase
      * @return void
      */
     #[DataProvider('getDataProvider')]
-    public function testAfterExecute($sourceCode, $productId, $itemSku, $qty, $stockStatus): void
-    {
+    public function testAfterExecute(
+        $sourceCode,
+        $productId,
+        $itemSku,
+        $qty,
+        $stockStatus,
+        bool $usePersistedState = false
+    ): void {
         $defaultSourceCode = 'default';
         $this->defaultSourceProviderMock->expects($this->atLeastOnce())->method('getCode')
             ->willReturn($defaultSourceCode);
         $this->sourceItemMock->method('getSku')->willReturn($itemSku);
-        $this->sourceItemMock->method('getSourceCode')->willReturn($sourceCode);
+        $this->sourceItemMock->expects($this->atLeastOnce())->method('getSourceCode')->willReturn($sourceCode);
         $this->sourceItemMock->method('getQuantity')->willReturn((float)$qty);
         $this->sourceItemMock->method('getStatus')->willReturn($stockStatus);
 
         if ($sourceCode !== $defaultSourceCode) {
             $this->sourceItemMock->expects($this->any())->method('getSku')->willReturn($itemSku);
             $this->getProductIdsBySkusMock->expects($this->never())->method('execute');
+            $this->indexerProcessorMock->expects($this->never())->method('reindexList');
+            $this->setDataToLegacyStockStatusMock->expects($this->never())->method('execute');
+            $this->stockStateProviderMock->expects($this->never())->method('verifyStock');
         } else {
-            $this->sourceItemMock->expects($this->exactly(2))->method('getSku')->willReturn($itemSku);
-            $this->getProductIdsBySkusMock->expects($this->once())->method('execute')
-                ->willReturn([$itemSku => $productId]);
-
-            $this->getProductIdsBySkusMock->expects($this->atLeastOnce())->method('execute')->with([$itemSku])
-                ->willReturn([$itemSku => $productId]);
-
-            $stockItemMock = $this->createMock(StockItemInterface::class);
-            $stockItemMock->expects($this->once())->method('getManageStock')->willReturn(true);
-            $stockItemMock->expects($this->once())->method('setIsInStock')->willReturn($stockStatus);
-            $stockItemMock->expects($this->once())->method('setQty')->willReturn($qty);
-
-            $this->sourceItemMock->expects($this->exactly(2))->method('getQuantity')->willReturn($qty);
-            $stockItems = [
-                $stockItemMock,
-            ];
-
-            $stockItemCollection = $this->createConfiguredMock(
-                StockItemCollectionInterface::class,
-                ['getItems' => $stockItems]
-            );
-            $searchCriteria = $this->createMock(StockItemCriteriaInterface::class);
-            $searchCriteria->expects($this->exactly(2))
-                ->method('addFilter')
-                ->willReturnCallback(function ($arg1, $arg2, $arg3) use ($productId, $searchCriteria) {
-                    if ($arg1 == StockItemInterface::PRODUCT_ID &&
-                        $arg2 == StockItemInterface::PRODUCT_ID &&
-                        $arg3 == $productId) {
-                        return $searchCriteria;
-                    } elseif ($arg1 == StockItemInterface::STOCK_ID &&
-                        $arg2 == StockItemInterface::STOCK_ID &&
-                        $arg3 == Stock::DEFAULT_STOCK_ID) {
-                            return $searchCriteria;
-                    }
-                });
-            $stockItemCollection->expects($this->once())->method('getTotalCount')->willReturn(1);
-            $this->legacyStockItemRepositoryMock->method('getList')
-                ->willReturn($stockItemCollection);
-            $this->legacyStockItemCriteriaFactoryMock->method('create')
-                ->willReturn($searchCriteria);
-
-            $this->stockStateProviderMock->expects($this->once())->method('verifyStock')
-                ->with($stockItemMock)
-                ->willReturn(true);
-
-            $this->setDataToLegacyStockStatusMock->expects($this->once())->method('execute')
-                ->with($itemSku, $qty, $stockStatus)
-                ->willReturnSelf();
-
-            $this->indexerProcessorMock->expects($this->once())
-                ->method('reindexList')
-                ->with([$productId])
-                ->willReturnSelf();
+            $this->configureDefaultStock($productId, $itemSku, $qty, $stockStatus, $usePersistedState);
         }
 
         $sourceItemDecrementData[] = [
             'source_item' => $this->sourceItemMock,
             'qty_to_decrement' => $qty
         ];
+        if ($usePersistedState) {
+            $sourceItemDecrementData[0]['stock_status_configuration'] = [
+                'min_qty' => 0.0,
+                'backorders' => false,
+                'can_back_in_stock' => true,
+            ];
+        }
         $this->plugin->afterExecute($this->subjectMock, null, $sourceItemDecrementData);
     }
 
@@ -205,7 +170,61 @@ class SynchronizeLegacyStockAfterDecrementStockPluginTest extends TestCase
     {
         return [
             ['default', 1, 'SKU-1', 1.0, 1],
-            ['custom_source', 1, 'SKU-1', 1.0, 0]
+            ['custom_source', 1, 'SKU-1', 1.0, 0],
+            ['default', 1, 'SKU-1', 1.0, 1, true],
         ];
+    }
+
+    private function configureDefaultStock(
+        int $productId,
+        string $itemSku,
+        float $qty,
+        int $stockStatus,
+        bool $usePersistedState
+    ): void {
+        $this->sourceItemMock->expects($this->exactly(2))->method('getSku')->willReturn($itemSku);
+        $this->getProductIdsBySkusMock->expects($this->once())->method('execute')->with([$itemSku])
+            ->willReturn([$itemSku => $productId]);
+        $expectedQty = $usePersistedState ? 0.0 : $qty;
+        $expectedStatus = $usePersistedState ? 0 : $stockStatus;
+        $stockItem = $this->createMock(StockItemInterface::class);
+        $stockItem->method('getQty')->willReturn($expectedQty);
+        $stockItem->method('getIsInStock')->willReturn((bool)$expectedStatus);
+        $stockItem->expects($this->once())->method('getManageStock')->willReturn(true);
+        $stockItem->expects($this->once())->method('setIsInStock')->with($expectedStatus)
+            ->willReturn($expectedStatus);
+        $stockItem->expects($this->once())->method('setQty')->with($expectedQty)->willReturn($expectedQty);
+        $this->sourceItemMock->expects($usePersistedState ? $this->never() : $this->atLeastOnce())
+            ->method('getQuantity')->willReturn($qty);
+        if ($usePersistedState) {
+            $this->sourceItemMock->expects($this->never())->method('getStatus');
+        }
+        $collection = $this->createConfiguredMock(StockItemCollectionInterface::class, ['getItems' => [$stockItem]]);
+        $collection->expects($this->once())->method('getTotalCount')->willReturn(1);
+        $this->legacyStockItemRepositoryMock->method('getList')->willReturn($collection);
+        $this->legacyStockItemCriteriaFactoryMock->method('create')
+            ->willReturn($this->getStockItemCriteria($productId));
+        $this->stockStateProviderMock->expects($this->once())->method('verifyStock')->with($stockItem)
+            ->willReturn(true);
+        $this->setDataToLegacyStockStatusMock->expects($this->once())->method('execute')
+            ->with($itemSku, $expectedQty, $expectedStatus)->willReturnSelf();
+        $this->indexerProcessorMock->expects($this->once())->method('reindexList')->with([$productId])
+            ->willReturnSelf();
+    }
+
+    private function getStockItemCriteria(int $productId): StockItemCriteriaInterface
+    {
+        $criteria = $this->createMock(StockItemCriteriaInterface::class);
+        $filters = [
+            [StockItemInterface::PRODUCT_ID, StockItemInterface::PRODUCT_ID, $productId],
+            [StockItemInterface::STOCK_ID, StockItemInterface::STOCK_ID, Stock::DEFAULT_STOCK_ID],
+        ];
+        $criteria->expects($this->exactly(2))->method('addFilter')->willReturnCallback(
+            function ($name, $field, $value) use ($criteria, &$filters) {
+                self::assertSame(array_shift($filters), [$name, $field, $value]);
+                return $criteria;
+            }
+        );
+        return $criteria;
     }
 }
