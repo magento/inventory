@@ -8,8 +8,10 @@ declare(strict_types=1);
 namespace Magento\InventorySourceDeductionApi\Test\Unit\Model;
 
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Inventory\Model\SourceItem\Command\DecrementSourceItemQty;
 use Magento\InventoryApi\Api\Data\SourceItemInterface;
+use Magento\InventoryCatalogApi\Api\DefaultSourceProviderInterface;
 use Magento\InventoryConfigurationApi\Api\Data\StockItemConfigurationExtensionInterface;
 use Magento\InventoryConfigurationApi\Api\Data\StockItemConfigurationInterface;
 use Magento\InventoryConfigurationApi\Api\GetStockItemConfigurationInterface;
@@ -20,9 +22,9 @@ use Magento\InventorySourceDeductionApi\Model\GetSourceItemBySourceCodeAndSku;
 use Magento\InventorySourceDeductionApi\Model\ItemToDeductInterface;
 use Magento\InventorySourceDeductionApi\Model\SourceDeductionRequestInterface;
 use Magento\InventorySourceDeductionApi\Model\SourceDeductionService;
-use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -36,15 +38,15 @@ class SourceDeductionServiceTest extends TestCase
     use MockCreationTrait;
 
     /**
-     * @var GetSourceItemBySourceCodeAndSku|(GetSourceItemBySourceCodeAndSku&MockObject)|MockObject
+     * @var GetSourceItemBySourceCodeAndSku&Stub
      */
     private $getSourceItemBySourceCodeAndSkuMock;
     /**
-     * @var GetStockItemConfigurationInterface|(GetStockItemConfigurationInterface&MockObject)|MockObject
+     * @var GetStockItemConfigurationInterface&Stub
      */
     private $getStockItemConfigurationMock;
     /**
-     * @var GetStockBySalesChannelInterface|(GetStockBySalesChannelInterface&MockObject)|MockObject
+     * @var GetStockBySalesChannelInterface&Stub
      */
     private $getStockBySalesChannelMock;
     /**
@@ -52,7 +54,7 @@ class SourceDeductionServiceTest extends TestCase
      */
     private $decrementSourceItemMock;
     /**
-     * @var InventoryConfigurationInterface|(InventoryConfigurationInterface&MockObject)|MockObject
+     * @var InventoryConfigurationInterface&Stub
      */
     private $inventoryConfigurationMock;
 
@@ -63,11 +65,13 @@ class SourceDeductionServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->getSourceItemBySourceCodeAndSkuMock = $this->createMock(GetSourceItemBySourceCodeAndSku::class);
-        $this->getStockItemConfigurationMock = $this->createMock(GetStockItemConfigurationInterface::class);
-        $this->getStockBySalesChannelMock = $this->createMock(GetStockBySalesChannelInterface::class);
+        $this->getSourceItemBySourceCodeAndSkuMock = $this->createStub(GetSourceItemBySourceCodeAndSku::class);
+        $this->getStockItemConfigurationMock = $this->createStub(GetStockItemConfigurationInterface::class);
+        $this->getStockBySalesChannelMock = $this->createStub(GetStockBySalesChannelInterface::class);
         $this->decrementSourceItemMock = $this->createMock(DecrementSourceItemQty::class);
-        $this->inventoryConfigurationMock = $this->createMock(InventoryConfigurationInterface::class);
+        $this->inventoryConfigurationMock = $this->createStub(InventoryConfigurationInterface::class);
+        $defaultSourceProvider = $this->createStub(DefaultSourceProviderInterface::class);
+        $defaultSourceProvider->method('getCode')->willReturn('default');
 
         $this->model = new SourceDeductionService(
             $this->getSourceItemBySourceCodeAndSkuMock,
@@ -75,6 +79,7 @@ class SourceDeductionServiceTest extends TestCase
             $this->getStockBySalesChannelMock,
             $this->decrementSourceItemMock,
             $this->inventoryConfigurationMock,
+            $defaultSourceProvider,
         );
     }
 
@@ -91,28 +96,31 @@ class SourceDeductionServiceTest extends TestCase
         $items = [];
         $itemConfigurations = [];
         $sourceItems = [];
+        $expectedConfigurations = [];
         $testcase = $this;
         foreach ($itemsData as $itemData) {
-            $item = $this->createMock(ItemToDeductInterface::class);
+            $item = $this->createStub(ItemToDeductInterface::class);
             $item->method('getSku')->willReturn($itemData['sku']);
             $item->method('getQty')->willReturn($itemData['qty']);
             $items[] = $item;
 
             $itemConfigurationData = $itemData['stockItemConfigurationData'];
-            $itemConfiguration = $this->createMock(StockItemConfigurationInterface::class);
+            $itemConfiguration = $this->createStub(StockItemConfigurationInterface::class);
             $itemConfiguration->method('isManageStock')->willReturn($itemConfigurationData['isManageStock']);
             $itemConfiguration->method('getMinQty')->willReturn($itemConfigurationData['getMinQty']);
             $itemConfiguration->method('getBackorders')->willReturn($itemConfigurationData['getBackorders']);
 
             $extensionAttributes = $this->createPartialMockWithReflection(
                 StockItemConfigurationExtensionInterface::class,
-                ['getIsInStock']
+                ['getIsInStock', 'setIsInStock']
             );
-            $extensionAttributes->method('getIsInStock')->willReturn($itemConfigurationData['isInStock']);
+            $extensionAttributes->expects($this->atLeastOnce())->method('getIsInStock')
+                ->willReturn($itemConfigurationData['isInStock']);
             $itemConfiguration->method('getExtensionAttributes')->willReturn($extensionAttributes);
             $itemConfigurations[$itemData['sku']] = $itemConfiguration;
 
             $sourceItem = $this->createMock(SourceItemInterface::class);
+            $sourceItem->method('getSku')->willReturn($itemData['sku']);
             $sourceItem->method('getQuantity')
                 ->willReturnOnConsecutiveCalls(
                     $itemData['sourceItemData']['qty'],
@@ -120,6 +128,7 @@ class SourceDeductionServiceTest extends TestCase
                     $itemData['finalQty']
                 );
             $sourceItem
+                ->expects($this->once())
                 ->method('setQuantity')
                 ->willReturnCallback(
                     function ($newQty) use ($testcase, $itemData) {
@@ -131,6 +140,7 @@ class SourceDeductionServiceTest extends TestCase
                     }
                 );
             $sourceItem
+                ->expects($this->once())
                 ->method('setStatus')
                 ->willReturnCallback(
                     function ($newStockStatus) use ($testcase, $itemData) {
@@ -142,14 +152,19 @@ class SourceDeductionServiceTest extends TestCase
                     }
                 );
             $sourceItems[$itemData['sku']] = $sourceItem;
+            $expectedConfigurations[$itemData['sku']] = [
+                'min_qty' => $itemData['expectedMinQty'] ?? $itemConfigurationData['getMinQty'],
+                'backorders' => (bool)$itemConfigurationData['getBackorders'],
+                'can_back_in_stock' => $isCanBackInStock,
+            ];
         }
         $sourceDeductionRequest = $this->createMock(SourceDeductionRequestInterface::class);
-        $salesChannel = $this->createMock(SalesChannelInterface::class);
+        $salesChannel = $this->createStub(SalesChannelInterface::class);
         $sourceDeductionRequest->expects($this->once())->method('getSalesChannel')->willReturn($salesChannel);
         $sourceDeductionRequest->expects($this->once())->method('getSourceCode')->willReturn($sourceCode);
         $sourceDeductionRequest->expects($this->once())->method('getItems')->willReturn($items);
 
-        $stock = $this->createMock(\Magento\InventoryApi\Api\Data\StockInterface::class);
+        $stock = $this->createStub(\Magento\InventoryApi\Api\Data\StockInterface::class);
         $stock->method('getStockId')->willReturn(1);
         $this->getStockBySalesChannelMock->method('execute')->willReturn($stock);
         $this->getStockItemConfigurationMock->method('execute')->willReturnCallback(
@@ -164,7 +179,23 @@ class SourceDeductionServiceTest extends TestCase
         );
 
         $this->inventoryConfigurationMock->method('isCanBackInStock')->willReturn($isCanBackInStock);
+        $this->decrementSourceItemMock->expects($this->once())->method('execute')->willReturnCallback(
+            function (array $decrementData) use ($expectedConfigurations): void {
+                $this->assertStockStatusConfigurations($decrementData, $expectedConfigurations);
+            }
+        );
         $this->model->execute($sourceDeductionRequest);
+    }
+
+    private function assertStockStatusConfigurations(array $decrementData, array $expectedConfigurations): void
+    {
+        foreach ($decrementData as $item) {
+            self::assertArrayHasKey('stock_status_configuration', $item);
+            self::assertSame(
+                $expectedConfigurations[$item['source_item']->getSku()],
+                $item['stock_status_configuration']
+            );
+        }
     }
 
     /**
@@ -195,7 +226,8 @@ class SourceDeductionServiceTest extends TestCase
                         'sku' => 'SKU-2',
                         'qty' => -2.00,
                         'finalQty' => 2.00,
-                        'finalStockStatus' => 0,
+                        'finalStockStatus' => 1,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
@@ -210,7 +242,8 @@ class SourceDeductionServiceTest extends TestCase
                         'sku' => 'SKU-3',
                         'qty' => -2.00,
                         'finalQty' => 2.00,
-                        'finalStockStatus' => 0,
+                        'finalStockStatus' => 1,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
@@ -226,6 +259,7 @@ class SourceDeductionServiceTest extends TestCase
                         'qty' => -2.00,
                         'finalQty' => 3.00,
                         'finalStockStatus' => 1,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
@@ -276,6 +310,7 @@ class SourceDeductionServiceTest extends TestCase
                         'qty' => -2.00,
                         'finalQty' => 3.00,
                         'finalStockStatus' => 0,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,
@@ -291,6 +326,7 @@ class SourceDeductionServiceTest extends TestCase
                         'qty' => 2.00,
                         'finalQty' => 2.00,
                         'finalStockStatus' => 0,
+                        'expectedMinQty' => 0.00,
                         'stockItemConfigurationData' => [
                             'isManageStock' => true,
                             'isInStock' => false,

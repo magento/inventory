@@ -9,6 +9,7 @@ namespace Magento\Inventory\Model\ResourceModel\SourceItem;
 
 use Magento\Framework\App\ResourceConnection;
 use Magento\Inventory\Model\ResourceModel\SourceItem as SourceItemResourceModel;
+use Magento\Inventory\Model\ResourceModel\StockStatusExpressionBuilder;
 
 /**
  * Implementation of SourceItem decrement qty operation for specific db layer
@@ -21,12 +22,20 @@ class DecrementQtyForMultipleSourceItem
     private $resourceConnection;
 
     /**
+     * @var StockStatusExpressionBuilder
+     */
+    private StockStatusExpressionBuilder $stockStatusExpressionBuilder;
+
+    /**
      * @param ResourceConnection $resourceConnection
+     * @param StockStatusExpressionBuilder|null $stockStatusExpressionBuilder
      */
     public function __construct(
-        ResourceConnection $resourceConnection
+        ResourceConnection $resourceConnection,
+        ?StockStatusExpressionBuilder $stockStatusExpressionBuilder = null
     ) {
         $this->resourceConnection = $resourceConnection;
+        $this->stockStatusExpressionBuilder = $stockStatusExpressionBuilder ?? new StockStatusExpressionBuilder();
     }
 
     /**
@@ -48,9 +57,25 @@ class DecrementQtyForMultipleSourceItem
                 'source_code = ?' => $sourceItem->getSourceCode(),
                 'sku = ?' => $sourceItem->getSku()
             ];
+            $quantityExpression = new \Zend_Db_Expr('quantity - ' . $decrementItem['qty_to_decrement']);
+            $data = ['quantity' => $quantityExpression];
+            if (array_key_exists('stock_status_configuration', $decrementItem)) {
+                $configuration = $decrementItem['stock_status_configuration'];
+                $data = [
+                    'status' => $this->stockStatusExpressionBuilder->execute(
+                        $connection,
+                        (string)$quantityExpression,
+                        'status',
+                        $configuration['min_qty'],
+                        $configuration['backorders'],
+                        $decrementItem['qty_to_decrement'] < 0 && $configuration['can_back_in_stock']
+                    ),
+                    'quantity' => $quantityExpression,
+                ];
+            }
             $connection->update(
                 [$tableName],
-                ['quantity' => new \Zend_Db_Expr('quantity - ' . $decrementItem['qty_to_decrement'])],
+                $data,
                 $where
             );
         }
