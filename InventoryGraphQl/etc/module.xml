@@ -5,12 +5,21 @@
  * All Rights Reserved.
  */
 -->
-<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
     <module name="Magento_InventoryGraphQl">
         <sequence>
             <module name="Magento_Catalog"/>
+            <module name="Magento_ConfigurableProduct"/>
+            <module name="Magento_ConfigurableProductGraphQl"/>
+            <module name="Magento_InventoryApi"/>
             <module name="Magento_InventoryCatalog"/>
             <module name="Magento_InventoryConfigurationApi"/>
+            <module name="Magento_InventoryConfigurableProduct"/>
+            <module name="Magento_InventoryIndexer"/>
+            <module name="Magento_InventoryReservations"/>
+            <module name="Magento_InventoryReservationsApi"/>
+            <module name="Magento_InventorySales"/>
             <module name="Magento_InventorySalesApi"/>
             <module name="Magento_CatalogInventoryGraphQl"/>
         </sequence>
