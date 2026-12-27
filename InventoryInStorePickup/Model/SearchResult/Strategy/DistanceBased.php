@@ -53,7 +53,7 @@ class DistanceBased implements StrategyInterface
             $sources = $this->sortSourcesByDistance($sources, $distanceToSources, $sortOrder->getDirection());
         }
 
-        if ($searchRequest->getSort() === null) {
+        if (!$this->hasSortByField($searchRequest)) {
             $sources = $this->sortSourcesByDistance($sources, $distanceToSources);
         }
 
@@ -65,14 +65,14 @@ class DistanceBased implements StrategyInterface
      *
      * @param array $sources
      * @param array $distanceToSources
-     * @param string $sortDirection
+     * @param string|null $sortDirection Any value other than ASC sorts descending, as for other sort fields.
      *
      * @return array
      */
     private function sortSourcesByDistance(
         array $sources,
         array $distanceToSources,
-        string $sortDirection = SortOrder::SORT_ASC
+        ?string $sortDirection = SortOrder::SORT_ASC
     ): array {
         $ascSort = function (SourceInterface $left, SourceInterface $right) use ($distanceToSources) {
             return $distanceToSources[$left->getSourceCode()] <=> $distanceToSources[$right->getSourceCode()];
@@ -87,6 +87,24 @@ class DistanceBased implements StrategyInterface
         usort($sources, $sort);
 
         return $sources;
+    }
+
+    /**
+     * Check whether the request has a sort order with a field. A sort order without a field is skipped.
+     *
+     * @param SearchRequestInterface $searchRequest
+     *
+     * @return bool
+     */
+    private function hasSortByField(SearchRequestInterface $searchRequest): bool
+    {
+        foreach ($searchRequest->getSort() ?? [] as $sortOrder) {
+            if ((string)$sortOrder->getField() !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
