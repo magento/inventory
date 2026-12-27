@@ -105,6 +105,40 @@ class IncompleteSortOrderTest extends TestCase
     }
 
     /**
+     * @magentoDataFixture Magento_InventoryApi::Test/_files/sources.php
+     * @magentoDataFixture Magento_InventoryInStorePickupApi::Test/_files/source_addresses.php
+     * @magentoDataFixture Magento_InventoryInStorePickupApi::Test/_files/source_pickup_location_attributes.php
+     * @magentoDataFixture Magento_InventoryApi::Test/_files/stocks.php
+     * @magentoDataFixture Magento_InventoryApi::Test/_files/stock_source_links.php
+     * @magentoDataFixture Magento_InventorySalesApi::Test/_files/websites_with_stores.php
+     * @magentoDataFixture Magento_InventorySalesApi::Test/_files/stock_website_sales_channels.php
+     * @magentoDataFixture Magento_InventoryInStorePickupApi::Test/_files/inventory_geoname.php
+     *
+     * @magentoConfigFixture default/cataloginventory/source_selection_distance_based/provider offline
+     *
+     * @magentoAppArea frontend
+     *
+     * @magentoDbIsolation disabled
+     *
+     * @return void
+     */
+    public function testSortOrderWithoutFieldKeepsDefaultDistanceSort(): void
+    {
+        $searchRequest = $this->searchRequestBuilder->setScopeCode('global_website')
+            ->setAreaRadius(750)
+            ->setAreaSearchTerm('86559:DE')
+            ->setSortOrders(
+                [
+                    new SortOrder([SortOrder::DIRECTION => SortOrder::SORT_DESC]),
+                    new SortOrder([SortOrder::FIELD => '', SortOrder::DIRECTION => SortOrder::SORT_DESC]),
+                ]
+            )
+            ->create();
+
+        $this->assertSame(['eu-3', 'eu-1'], $this->getPickupLocationCodes($searchRequest));
+    }
+
+    /**
      * Get codes of the found pickup locations in result order.
      *
      * @param SearchRequestInterface $searchRequest
