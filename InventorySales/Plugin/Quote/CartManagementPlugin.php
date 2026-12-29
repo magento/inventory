@@ -118,8 +118,11 @@ class CartManagementPlugin
         $stockId = (int)$this->stockByWebsiteIdResolver->execute($websiteId)->getStockId();
 
         $productIds = [];
-        foreach ($quote->getAllVisibleItems() as $item) {
-            $productIds[] = $item->getProductId();
+        foreach ($quote->getAllItems() as $item) {
+            // Reservations are made for the children of a composite product, not for the composite product itself
+            if (!$item->getChildren()) {
+                $productIds[] = $item->getProductId();
+            }
         }
 
         if (empty($productIds)) {
@@ -127,6 +130,8 @@ class CartManagementPlugin
         }
 
         $skus = $this->getSkusByProductIds->execute($productIds);
+        // Same order for every cart, so that two orders do not wait for each other
+        sort($skus, SORT_STRING);
         $locksAcquired = [];
 
         try {
