@@ -107,13 +107,7 @@ class CartManagementPluginTest extends TestCase
         
         $quote = $this->createMock(Quote::class);
         $quote->method('getStoreId')->willReturn(1);
-        $item = new class {
-            public function getProductId(): int
-            {
-                return 42;
-            }
-        };
-        $quote->method('getAllVisibleItems')->willReturn([$item]);
+        $quote->method('getAllItems')->willReturn([new DataObject(['product_id' => 42])]);
 
         $store = $this->createConfiguredMock(StoreInterface::class, ['getWebsiteId' => 2]);
         $stock = $this->createConfiguredMock(StockInterface::class, ['getStockId' => 3]);
@@ -221,6 +215,29 @@ class CartManagementPluginTest extends TestCase
         ));
     }
 
+    public function testAroundPlaceOrderLocksChildrenOfCompositeProductsInTheSameOrder(): void
+    {
+        $child = new DataObject(['product_id' => 0]);
+        $this->setUpActiveQuote(
+            ['simple-b', 'simple-a'],
+            [new DataObject(['product_id' => 100, 'children' => [$child]]), $child, new DataObject(['product_id' => 1])]
+        );
+        $this->setUpStockItemConfigurations(['simple-a' => true, 'simple-b' => true]);
+        $locked = [];
+        $this->acquireInventoryLock->expects($this->exactly(2))->method('execute')
+            ->willReturnCallback(function (string $sku) use (&$locked): bool {
+                $locked[] = $sku;
+                return true;
+            });
+
+        $this->plugin->aroundPlaceOrder(
+            $this->createMock(CartManagementInterface::class),
+            static fn (): int => 1001,
+            36
+        );
+        $this->assertSame(['simple-a', 'simple-b'], $locked);
+    }
+
     public function testAroundPlaceOrderReleasesAcquiredLocksWhenManagedProductLockFails(): void
     {
         $this->setUpActiveQuote(['unmanaged', 'managed-1', 'managed-2']);
@@ -270,8 +287,9 @@ class CartManagementPluginTest extends TestCase
 
     /**
      * @param string[] $skus
+     * @param DataObject[]|null $quoteItems
      */
-    private function setUpActiveQuote(array $skus): void
+    private function setUpActiveQuote(array $skus, ?array $quoteItems = null): void
     {
         $quote = $this->createMock(Quote::class);
         $quote->method('getStoreId')->willReturn(1);
@@ -279,7 +297,7 @@ class CartManagementPluginTest extends TestCase
         foreach (array_keys($skus) as $productId) {
             $items[] = new DataObject(['product_id' => $productId]);
         }
-        $quote->method('getAllVisibleItems')->willReturn($items);
+        $quote->method('getAllItems')->willReturn($quoteItems ?? $items);
         $this->cartRepository->method('getActive')->with(36)->willReturn($quote);
         $this->reservationExecution->method('isDeferred')->willReturn(true);
         $this->storeManager->method('getStore')->with(1)->willReturn(
