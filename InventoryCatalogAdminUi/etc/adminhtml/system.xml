@@ -9,7 +9,7 @@
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
     <system>
         <section id="cataloginventory">
-            <group id="options" translate="label" type="text" sortOrder="1" showInDefault="1" showInWebsite="1" showInStore="1">
+            <group id="options">
                 <field id="synchronize_with_catalog" translate="label" type="select" sortOrder="100" showInDefault="1" canRestore="1">
                     <label>Synchronize with Catalog</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
