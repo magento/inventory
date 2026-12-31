@@ -10,7 +10,7 @@
         <resources>
             <resource id="Magento_Backend::admin">
                 <resource id="Magento_Backend::stores">
-                    <resource id="Magento_InventoryApi::inventory" title="Inventory" translate="title" sortOrder="10">
+                    <resource id="Magento_InventoryApi::inventory">
                         <resource id="Magento_InventorySalesApi::stock" title="Sales Stock" translate="title" sortOrder="30" />
                     </resource>
                 </resource>
